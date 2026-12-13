@@ -41,7 +41,7 @@
                     android:layout_gravity="center_horizontal"
                     android:focusable="false"
                     android:gravity="center_horizontal"
-                    android:text="@string/about_dolphin"
+                    android:text="@string/app_name"
                     android:textAppearance="@style/TextAppearance.AppCompat.Display3"
                     android:textColor="@color/dolphin_onSurface" />
 
@@ -90,7 +90,7 @@
                     android:layout_marginTop="@dimen/spacing_large"
                     android:focusable="false"
                     android:gravity="center_horizontal"
-                    android:text="@string/about_dolphin_description"
+                    android:text="@string/about_dolphin_syncthing_description"
                     android:textColor="@color/dolphin_onSurface" />
 
                 <androidx.constraintlayout.widget.ConstraintLayout

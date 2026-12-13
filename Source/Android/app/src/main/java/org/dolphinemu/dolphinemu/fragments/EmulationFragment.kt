@@ -20,6 +20,8 @@ import org.dolphinemu.dolphinemu.NativeLibrary
 import org.dolphinemu.dolphinemu.activities.EmulationActivity
 import org.dolphinemu.dolphinemu.databinding.FragmentEmulationBinding
 import org.dolphinemu.dolphinemu.features.netplay.NetplayManager
+import org.dolphinemu.dolphinemu.features.syncthing.SaveDataAccess
+import org.dolphinemu.dolphinemu.features.syncthing.SyncthingService
 import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
 import org.dolphinemu.dolphinemu.features.settings.model.Settings
 import org.dolphinemu.dolphinemu.overlay.InputOverlay
@@ -215,7 +217,7 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         runWhenSurfaceIsValid = false
         if (NativeLibrary.IsUninitialized()) {
             NativeLibrary.SetIsBooting()
-            val emulationThread = Thread({
+            val runEmulation = {
                 // Don't load temporary saves when launching Netplay, this path can trigger
                 // when a game starts due to orientation changes caused by a mismatch in menu
                 // vs emulation activity orientations.
@@ -255,7 +257,17 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
                     }
                     NativeLibrary.Run(paths, riivolution)
                 }
-                EmulationActivity.stopIgnoringLaunchRequests()
+            }
+            val appContext = requireContext().applicationContext
+            val emulationThread = Thread({
+                try {
+                    SaveDataAccess.useLocally {
+                        SyncthingService.gameStarted(appContext)
+                        runEmulation()
+                    }
+                } finally {
+                    EmulationActivity.stopIgnoringLaunchRequests()
+                }
             }, "NativeEmulation")
             emulationThread.start()
         } else {

@@ -18,6 +18,9 @@ import org.dolphinemu.dolphinemu.R
 import org.dolphinemu.dolphinemu.activities.EmulationActivity
 import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
 import org.dolphinemu.dolphinemu.features.settings.ui.MenuTag
+import org.dolphinemu.dolphinemu.features.syncthing.SaveDataAccess
+import org.dolphinemu.dolphinemu.features.syncthing.SyncthingActivity
+import org.dolphinemu.dolphinemu.features.syncthing.SyncthingService
 import org.dolphinemu.dolphinemu.features.sysupdate.ui.SystemMenuNotInstalledDialogFragment
 import org.dolphinemu.dolphinemu.features.sysupdate.ui.SystemUpdateProgressBarDialogFragment
 import org.dolphinemu.dolphinemu.features.sysupdate.ui.SystemUpdateViewModel
@@ -132,6 +135,13 @@ class MainPresenter(private val mainView: MainView, private val activity: Fragme
     }
 
     fun handleOptionSelection(itemId: Int, activity: ComponentActivity): Boolean = when (itemId) {
+        R.id.menu_syncthing -> {
+            AfterDirectoryInitializationRunner().runWithLifecycle(activity) {
+                SyncthingActivity.launch(activity)
+            }
+            true
+        }
+
         R.id.menu_settings -> {
             mainView.launchSettingsActivity(MenuTag.SETTINGS)
             true
@@ -203,6 +213,9 @@ class MainPresenter(private val mainView: MainView, private val activity: Fragme
     }
 
     fun onResume() {
+        AfterDirectoryInitializationRunner().runWithLifecycle(activity) {
+            if (!activity.isFinishing) SyncthingService.startIfNeeded(activity)
+        }
         if (dirToAdd != null) {
             GameFileCache.addGameFolder(dirToAdd!!)
             dirToAdd = null
@@ -260,7 +273,7 @@ class MainPresenter(private val mainView: MainView, private val activity: Fragme
     fun installWAD(path: String?) {
         ThreadUtil.runOnThreadAndShowResult(
             activity, R.string.import_in_progress, 0, {
-                val success = WiiUtils.installWAD(path!!)
+                val success = SaveDataAccess.useLocally { WiiUtils.installWAD(path!!) }
                 val message =
                     if (success) R.string.wad_install_success else R.string.wad_install_failure
                 activity.getString(message)
@@ -292,7 +305,8 @@ class MainPresenter(private val mainView: MainView, private val activity: Fragme
                     decision.get() ?: false
                 }
 
-                val message: Int = when (WiiUtils.importWiiSave(path!!, canOverwrite)) {
+                val result = SaveDataAccess.useLocally { WiiUtils.importWiiSave(path!!, canOverwrite) }
+                val message: Int = when (result) {
                     WiiUtils.RESULT_SUCCESS -> R.string.wii_save_import_success
                     WiiUtils.RESULT_CORRUPTED_SOURCE -> R.string.wii_save_import_corruped_source
                     WiiUtils.RESULT_TITLE_MISSING -> R.string.wii_save_import_title_missing
@@ -312,7 +326,7 @@ class MainPresenter(private val mainView: MainView, private val activity: Fragme
                     activity, R.string.import_in_progress, R.string.do_not_close_app, {
                         // ImportNANDBin unfortunately doesn't provide any result value...
                         // It does however show a panic alert if something goes wrong.
-                        WiiUtils.importNANDBin(path!!)
+                        SaveDataAccess.useLocally { WiiUtils.importNANDBin(path!!) }
                         null
                     })
             }.show()

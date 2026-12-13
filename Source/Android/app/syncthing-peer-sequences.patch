@@ -1,0 +1,27 @@
+diff --git a/lib/model/model.go b/lib/model/model.go
+--- a/lib/model/model.go
++++ b/lib/model/model.go
+@@ -1199,3 +1199,4 @@
+ type ClusterConfigReceivedEventData struct {
+-	Device protocol.DeviceID `json:"device"`
++	Device          protocol.DeviceID `json:"device"`
++	FolderSequences map[string]int64  `json:"folderSequences,omitempty"`
+ }
+@@ -1299,7 +1300,16 @@
+ 	m.mut.Unlock()
+ 
++	// A client that finishes a short sync session can wait for the index
++	// advertised in this connection before relying on folder completion.
++	sequences := make(map[string]int64, len(states))
++	for folder, state := range states {
++		if state == remoteFolderValid {
++			sequences[folder] = ccDeviceInfos[folder].remote.MaxSequence
++		}
++	}
+ 	m.evLogger.Log(events.ClusterConfigReceived, ClusterConfigReceivedEventData{
+-		Device: deviceID,
++		Device:          deviceID,
++		FolderSequences: sequences,
+ 	})
+ 
+ 	if len(tempIndexFolders) > 0 {

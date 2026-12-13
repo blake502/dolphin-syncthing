@@ -20,6 +20,7 @@ import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
 class AppLinkActivity : FragmentActivity() {
     private lateinit var playAction: PlayAction
     private lateinit var afterDirectoryInitializationRunner: AfterDirectoryInitializationRunner
+    private var launchRequested = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,7 +66,7 @@ class AppLinkActivity : FragmentActivity() {
     /**
      * Action if channel icon is selected
      */
-    private fun browse() {
+    internal fun browse() {
         val openApp = Intent(this, TvMainActivity::class.java)
         startActivity(openApp)
 
@@ -89,13 +90,18 @@ class AppLinkActivity : FragmentActivity() {
      */
     private fun play(action: PlayAction, game: GameFile?) {
         Log.d(TAG, "Playing game ${action.gameId} from channel ${action.channelId}")
-        game?.let { startGame(it) } ?: Log.e(TAG, "Invalid Game: " + action.gameId)
-        finish()
+        if (game == null) {
+            Log.e(TAG, "Invalid Game: " + action.gameId)
+            finish()
+        } else if (!launchRequested) {
+            launchRequested = true
+            startGame(game)
+        }
     }
 
     private fun startGame(game: GameFile) {
         afterDirectoryInitializationRunner.cancel()
-        EmulationActivity.launch(this, GameFileCacheManager.findSecondDiscAndGetPaths(game), false)
+        EmulationActivity.launch(this, GameFileCacheManager.findSecondDiscAndGetPaths(game), false, true)
     }
 
     companion object {

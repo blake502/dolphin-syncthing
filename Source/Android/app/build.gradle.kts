@@ -1,9 +1,21 @@
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.util.HexFormat
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.androidx.baselineprofile)
 }
+
+val appDisplayName = "Dolphin-Synthing"
+// Upstream Dolphin commit d15875a37476671217867c7f794ce903d1993493.
+val upstreamDolphinVersion = "2609-358"
+val forkRevision = 1
 
 @Suppress("UnstableApiUsage")
 android {
@@ -36,13 +48,13 @@ android {
     }
 
     defaultConfig {
-        applicationId = "org.dolphinemu.dolphinemu"
+        applicationId = "uno.blake.dolphinsyncthing"
         minSdk = 24
         targetSdk = 37
+        resValue("string", "app_name", appDisplayName)
 
-        versionCode = getBuildVersionCode()
-
-        versionName = getGitVersion()
+        versionCode = 43_382
+        versionName = "$upstreamDolphinVersion-syncthing.$forkRevision"
 
         buildConfigField("String", "GIT_HASH", "\"${getGitHash()}\"")
         buildConfigField("String", "BRANCH", "\"${getBranch()}\"")
@@ -69,7 +81,7 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
 
-            resValue("string", "app_name_suffixed", "Dolphin Emulator")
+            resValue("string", "app_name_suffixed", appDisplayName)
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -81,7 +93,7 @@ android {
         // Signed by debug key disallowing distribution on Play Store.
         // Attaches "debug" suffix to version and package name, allowing installation alongside the release build.
         debug {
-            resValue("string", "app_name_suffixed", "Dolphin Debug")
+            resValue("string", "app_name_suffixed", "$appDisplayName Debug")
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             isJniDebuggable = true
@@ -174,48 +186,6 @@ dependencies {
     implementation(libs.accompanist)
 }
 
-fun getGitVersion(): String {
-    try {
-        return ProcessBuilder("git", "describe", "--always", "--long")
-            .directory(project.rootDir)
-            .redirectOutput(ProcessBuilder.Redirect.PIPE)
-            .redirectError(ProcessBuilder.Redirect.PIPE)
-            .start().inputStream.bufferedReader().use { it.readText() }
-            .trim()
-            .replace(Regex("(-0)?-[^-]+$"), "")
-    } catch (e: Exception) {
-        logger.error("Cannot find git, defaulting to dummy version number")
-    }
-
-    return "0.0"
-}
-
-fun getBuildVersionCode(): Int {
-    try {
-        val commitCount = Integer.valueOf(
-            ProcessBuilder("git", "rev-list", "--first-parent", "--count", "HEAD")
-                .directory(project.rootDir)
-                .redirectOutput(ProcessBuilder.Redirect.PIPE)
-                .redirectError(ProcessBuilder.Redirect.PIPE)
-                .start().inputStream.bufferedReader().use { it.readText() }
-                .trim()
-        )
-
-        val isRelease = ProcessBuilder("git", "describe", "--exact-match", "HEAD")
-            .directory(project.rootDir)
-            .redirectOutput(ProcessBuilder.Redirect.PIPE)
-            .redirectError(ProcessBuilder.Redirect.PIPE)
-            .start()
-            .waitFor() == 0
-
-        return commitCount * 2 + (if (isRelease) 0 else 1)
-    } catch (e: Exception) {
-        logger.error("Cannot find git, defaulting to dummy version code")
-    }
-
-    return 1
-}
-
 fun getGitHash(): String {
     try {
         return ProcessBuilder("git", "rev-parse", "HEAD")
@@ -244,4 +214,143 @@ fun getBranch(): String {
     }
 
     return "master"
+}
+
+val syncthingVersion = "v2.1.7"
+val revision = "d6d0181f7d466381c4b39ec8fd944c364f939b32"
+val sourceUrl = "https://codeload.github.com/syncthing/syncthing/tar.gz/$revision"
+val sourceHash = "382770820f21b29683f05a3e6ee4c37d838303d82be831afd281f07d915a5d4e"
+
+val downloadSyncthing = tasks.register<DownloadSyncthing>("downloadSyncthing") {
+    url.set(sourceUrl)
+    sha256.set(sourceHash)
+    archive.set(layout.buildDirectory.file("syncthing/source-$revision.tar.gz"))
+}
+
+val unpackSyncthing = tasks.register<Sync>("unpackSyncthing") {
+    from(downloadSyncthing.flatMap { it.archive }.map { tarTree(resources.gzip(it)) })
+    into(layout.buildDirectory.dir("syncthing/source"))
+}
+
+val buildSyncthing = tasks.register<BuildSyncthing>("buildSyncthing") {
+    source.set(layout.dir(unpackSyncthing.map { it.destinationDir.resolve("syncthing-$revision") }))
+    go.set(providers.environmentVariable("DOLPHIN_SYNCTHING_GO").orElse("go"))
+    jniLibs.set(layout.buildDirectory.dir("generated/syncthing/jniLibs"))
+    assets.set(layout.buildDirectory.dir("generated/syncthing/assets"))
+    upstreamSource.set(sourceUrl)
+    peerSequencesPatch.set(layout.projectDirectory.file("syncthing-peer-sequences.patch"))
+    version.set(syncthingVersion)
+}
+
+androidComponents {
+    buildSyncthing.configure { ndk.set(sdkComponents.ndkDirectory) }
+    onVariants { variant ->
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(buildSyncthing, BuildSyncthing::jniLibs)
+        variant.sources.assets?.addGeneratedSourceDirectory(buildSyncthing, BuildSyncthing::assets)
+    }
+}
+
+abstract class DownloadSyncthing : DefaultTask() {
+    @get:Input abstract val url: Property<String>
+    @get:Input abstract val sha256: Property<String>
+    @get:OutputFile abstract val archive: RegularFileProperty
+
+    @TaskAction
+    fun download() {
+        val output = archive.get().asFile
+        output.parentFile.mkdirs()
+        val ready = output.resolveSibling("${output.name}.part")
+        try {
+            val connection = URI.create(url.get()).toURL().openConnection()
+            connection.connectTimeout = 30_000
+            connection.readTimeout = 30_000
+            val digest = MessageDigest.getInstance("SHA-256")
+            DigestInputStream(connection.getInputStream(), digest).use { input ->
+                ready.outputStream().use { input.copyTo(it) }
+            }
+            check(HexFormat.of().formatHex(digest.digest()) == sha256.get()) {
+                "Syncthing source archive checksum did not match"
+            }
+            Files.move(ready.toPath(), output.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            ready.delete()
+        }
+    }
+}
+
+abstract class BuildSyncthing @javax.inject.Inject constructor(
+    private val exec: org.gradle.process.ExecOperations,
+    private val files: FileSystemOperations
+) : DefaultTask() {
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val source: DirectoryProperty
+    @get:Internal abstract val ndk: DirectoryProperty
+    @get:Input abstract val go: Property<String>
+    @get:Input abstract val upstreamSource: Property<String>
+    @get:Input abstract val version: Property<String>
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
+    abstract val peerSequencesPatch: RegularFileProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
+    val ndkVersionFile: Provider<RegularFile> get() = ndk.file("source.properties")
+    @get:OutputDirectory abstract val jniLibs: DirectoryProperty
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun build() {
+        val work = temporaryDir.resolve("source")
+        files.sync {
+            from(source)
+            into(work)
+        }
+        exec.exec {
+            workingDir(work)
+            environment("GIT_CEILING_DIRECTORIES", work.parentFile.absolutePath)
+            commandLine("git", "apply", "--no-index", "--verbose",
+                peerSequencesPatch.get().asFile.absolutePath)
+        }
+        exec.exec {
+            workingDir(work)
+            environment("GOWORK", "off")
+            environment("SOURCE_DATE_EPOCH", "1")
+            commandLine(go.get(), "generate", "./lib/api/auto")
+        }
+        val os = System.getProperty("os.name").lowercase()
+        val windows = os.startsWith("windows")
+        val host = when {
+            windows -> "windows-x86_64"
+            os.startsWith("mac") -> "darwin-x86_64"
+            else -> "linux-x86_64"
+        }
+        val toolchain = ndk.dir("toolchains/llvm/prebuilt/$host/bin").get().asFile
+        val targets = listOf(
+            Triple("arm64-v8a", "arm64", "aarch64-linux-android"),
+            Triple("x86_64", "amd64", "x86_64-linux-android")
+        )
+        for ((abi, goArch, triple) in targets) {
+            val compiler = toolchain.resolve(if (windows) "clang.exe" else "clang")
+            check(compiler.isFile) { "Android NDK compiler not found at $compiler" }
+            val output = jniLibs.file("$abi/libdolphin_syncthing.so").get().asFile
+            output.parentFile.mkdirs()
+            exec.exec {
+                workingDir(work)
+                environment("GOWORK", "off")
+                environment("GOOS", "android")
+                environment("GOARCH", goArch)
+                environment("CGO_ENABLED", "1")
+                environment("CC", "\"${compiler.absolutePath}\" --target=${triple}24")
+                commandLine(go.get(), "build", "-trimpath", "-buildvcs=false", "-tags", "noupgrade",
+                    "-ldflags", "-s -w -checklinkname=0 " +
+                        "-X github.com/syncthing/syncthing/lib/build.Version=${version.get()} " +
+                        "-extldflags=-Wl,-z,max-page-size=16384",
+                    "-o", output.absolutePath, "./cmd/syncthing")
+            }
+        }
+        val notice = assets.file("syncthing-license.txt").get().asFile
+        notice.parentFile.mkdirs()
+        notice.writeText("Syncthing engine source code\n${upstreamSource.get()}\n" +
+                "Dolphin's changes are included in syncthing-peer-sequences.patch.\n\n" +
+                source.file("LICENSE").get().asFile.readText())
+        peerSequencesPatch.get().asFile.copyTo(notice.resolveSibling("syncthing-peer-sequences.patch"),
+            overwrite = true)
+    }
 }

@@ -25,6 +25,8 @@ import org.dolphinemu.dolphinemu.dialogs.NotificationDialog
 import org.dolphinemu.dolphinemu.dialogs.TaskDialog
 import org.dolphinemu.dolphinemu.dialogs.UserDataImportWarningDialog
 import org.dolphinemu.dolphinemu.features.DocumentProvider
+import org.dolphinemu.dolphinemu.features.syncthing.SaveDataAccess
+import org.dolphinemu.dolphinemu.features.syncthing.SyncthingActivity
 import org.dolphinemu.dolphinemu.model.TaskViewModel
 import org.dolphinemu.dolphinemu.ui.main.ThemeProvider
 import org.dolphinemu.dolphinemu.utils.*
@@ -67,7 +69,7 @@ class UserDataActivity : AppCompatActivity(), ThemeProvider {
     ) { uri: Uri? ->
         if (uri != null) {
             taskViewModel.clear()
-            taskViewModel.task = { exportUserData(uri) }
+            taskViewModel.task = { SaveDataAccess.useLocally { exportUserData(uri) } }
 
             val arguments = Bundle()
             arguments.putInt(TaskDialog.KEY_TITLE, R.string.export_in_progress)
@@ -114,6 +116,8 @@ class UserDataActivity : AppCompatActivity(), ThemeProvider {
         mBinding.buttonImportUserData.setOnClickListener { importUserData() }
 
         mBinding.buttonExportUserData.setOnClickListener { exportUserData() }
+
+        mBinding.buttonSyncthing.setOnClickListener { SyncthingActivity.launch(this) }
 
         mBinding.buttonResetSettings.setOnClickListener { confirmResetSettings() }
 
@@ -226,7 +230,9 @@ class UserDataActivity : AppCompatActivity(), ThemeProvider {
         requestImport.launch(arrayOf("application/zip"))
     }
 
-    fun importUserData(source: Uri): Int {
+    fun importUserData(source: Uri): Int = SaveDataAccess.useLocally { importUserDataArchive(source) }
+
+    private fun importUserDataArchive(source: Uri): Int {
         try {
             if (!isDolphinUserDataBackup(source)) {
                 return R.string.user_data_import_invalid_file

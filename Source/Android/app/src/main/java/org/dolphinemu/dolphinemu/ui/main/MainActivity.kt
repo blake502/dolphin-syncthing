@@ -3,19 +3,29 @@
 package org.dolphinemu.dolphinemu.ui.main
 
 import android.content.pm.PackageManager
+import android.graphics.drawable.Animatable
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup.MarginLayoutParams
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.MenuItemCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout.OnRefreshListener
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.tabs.TabLayout
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import org.dolphinemu.dolphinemu.R
 import org.dolphinemu.dolphinemu.adapters.PlatformPagerAdapter
 import org.dolphinemu.dolphinemu.databinding.ActivityMainBinding
@@ -23,6 +33,8 @@ import org.dolphinemu.dolphinemu.features.settings.model.IntSetting
 import org.dolphinemu.dolphinemu.features.settings.model.NativeConfig
 import org.dolphinemu.dolphinemu.features.settings.ui.MenuTag
 import org.dolphinemu.dolphinemu.features.settings.ui.SettingsActivity
+import org.dolphinemu.dolphinemu.features.syncthing.SyncthingConfig
+import org.dolphinemu.dolphinemu.features.syncthing.SyncthingService
 import org.dolphinemu.dolphinemu.fragments.GridOptionDialogFragment
 import org.dolphinemu.dolphinemu.services.GameFileCacheManager
 import org.dolphinemu.dolphinemu.ui.platform.PlatformGamesView
@@ -60,6 +72,18 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
 
         binding.toolbarMain.setTitle(R.string.app_name)
         setSupportActionBar(binding.toolbarMain)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                SyncthingService.status.collectLatest { status ->
+                    updateSyncMenu(status)
+                    val remaining = status.freshForMillis()
+                    if (remaining > 0) {
+                        delay(remaining)
+                        updateSyncMenu(status)
+                    }
+                }
+            }
+        }
 
         // Set up the FAB.
         binding.buttonAddDirectory.setOnClickListener {
@@ -105,6 +129,7 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
 
     override fun onStop() {
         super.onStop()
+        if (::menu.isInitialized) (menu.findItem(R.id.menu_syncthing)?.icon as? Animatable)?.stop()
         if (isChangingConfigurations) {
             MainPresenter.skipRescanningLibrary()
         } else if (DirectoryInitialization.areDolphinDirectoriesReady()) {
@@ -116,7 +141,41 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.menu_game_grid, menu)
         this.menu = menu
+        updateSyncMenu(SyncthingService.status.value)
         return true
+    }
+
+    private fun updateSyncMenu(status: SyncthingService.Status) {
+        if (!::menu.isInitialized) return
+        val item = menu.findItem(R.id.menu_syncthing) ?: return
+        val message = when {
+            SyncthingService.isFresh(this) -> R.string.syncthing_up_to_date
+            status.message in SYNC_WAITING_MESSAGES || status.busy || status.message in SYNC_ERROR_MESSAGES ->
+                status.message
+            SyncthingConfig.uploadPending(this) -> R.string.syncthing_upload_pending
+            SyncthingService.automaticConfigured(this) -> R.string.syncthing_check_needed
+            else -> R.string.syncthing_stopped
+        }
+        val (icon, color) = when {
+            message == R.string.syncthing_up_to_date ->
+                R.drawable.ic_syncthing_done to R.color.syncthing_green
+            message in SYNC_ERROR_MESSAGES ->
+                R.drawable.ic_syncthing_error to R.color.syncthing_red
+            message in SYNC_WAITING_MESSAGES ->
+                R.drawable.ic_syncthing_wait to R.color.syncthing_amber
+            status.busy -> R.drawable.ic_syncthing_progress to null
+            else -> R.drawable.ic_refresh to null
+        }
+        (item.icon as? Animatable)?.stop()
+        val drawable = AppCompatResources.getDrawable(this, icon)?.mutate()
+        if (drawable != null && color != null) {
+            DrawableCompat.setTint(drawable, getColor(color))
+        }
+        item.icon = drawable
+        val label = getString(R.string.syncthing_menu_status, getString(message))
+        MenuItemCompat.setContentDescription(item, label)
+        MenuItemCompat.setTooltipText(item, label)
+        (drawable as? Animatable)?.start()
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
@@ -247,6 +306,15 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
     override fun setTheme(themeId: Int) {
         super.setTheme(themeId)
         this.themeId = themeId
+    }
+
+    private companion object {
+        val SYNC_WAITING_MESSAGES = setOf(R.string.syncthing_waiting_for_peer,
+            R.string.syncthing_waiting_for_share, R.string.syncthing_upload_pending,
+            R.string.syncthing_incomplete, R.string.syncthing_paused_for_game)
+        val SYNC_ERROR_MESSAGES = setOf(R.string.syncthing_folder_error,
+            R.string.syncthing_start_failed, R.string.syncthing_invalid_device,
+            R.string.syncthing_folder_path_changed)
     }
 
     private fun setInsets() =

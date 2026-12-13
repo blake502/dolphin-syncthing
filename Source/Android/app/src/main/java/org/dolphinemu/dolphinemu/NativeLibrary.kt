@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.util.Pair
 import org.dolphinemu.dolphinemu.activities.EmulationActivity
 import org.dolphinemu.dolphinemu.dialogs.AlertMessage
+import org.dolphinemu.dolphinemu.features.syncthing.SyncthingService
 import org.dolphinemu.dolphinemu.utils.CompressCallback
 import org.dolphinemu.dolphinemu.utils.Log
 import java.lang.ref.WeakReference
@@ -557,7 +558,10 @@ object NativeLibrary {
             Log.warning("[NativeLibrary] EmulationActivity is null.")
         } else {
             Log.verbose("[NativeLibrary] Finishing EmulationActivity.")
-            emulationActivity.runOnUiThread(emulationActivity::finish)
+            emulationActivity.runOnUiThread {
+                SyncthingService.gameClosed(emulationActivity)
+                emulationActivity.finish()
+            }
         }
     }
 

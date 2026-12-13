@@ -221,6 +221,7 @@ class TvMainActivity : FragmentActivity(), MainView, OnRefreshListener {
     private fun buildSettingsRow(): ListRow {
         val rowItems = ArrayObjectAdapter(SettingsRowPresenter())
         rowItems.apply {
+            add(TvSettingsItem(R.id.menu_syncthing, R.drawable.ic_refresh_tv, R.string.syncthing_title))
             add(
                 TvSettingsItem(
                     R.id.menu_settings,

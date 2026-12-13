@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<resources>
+    <string name="syncthing_title">Syncthing Save Sync</string>
+    <string name="syncthing_back">Go back</string>
+    <string name="syncthing_intro">Sync saves directly with another Syncthing device. Choose Sync now to get this device’s ID. Add it on the other device, then enter the other device’s ID and folder IDs here.</string>
+    <string name="syncthing_automatic">Sync automatically around gameplay</string>
+    <string name="syncthing_notification">Dolphin is syncing your saves.</string>
+    <string name="syncthing_menu_status">Syncthing Save Sync. %1$s</string>
+    <string name="syncthing_device_id">This device: %1$s</string>
+    <string name="syncthing_copy_id">Copy this device ID</string>
+    <string name="syncthing_peer">Other device ID</string>
+    <string name="syncthing_folders_help">Enter the matching Syncthing folder ID for each folder you want to share. Leave unused folders blank. Sync propagates changes and deletions in both directions.</string>
+    <string name="syncthing_gamecube">GameCube saves folder ID</string>
+    <string name="syncthing_wii">Wii titles and saves folder ID</string>
+    <string name="syncthing_states">Save states folder ID</string>
+    <string name="syncthing_start">Sync now</string>
+    <string name="syncthing_stop">Stop sync</string>
+    <string name="syncthing_starting">Starting Syncthing…</string>
+    <string name="syncthing_stopping">Stopping Syncthing…</string>
+    <string name="syncthing_paused_for_game">Sync is paused while you play</string>
+    <string name="syncthing_stopped">Sync is stopped</string>
+    <string name="syncthing_status_unavailable">Sync is active. Waiting for folder status…</string>
+    <string name="syncthing_ready_to_pair">Device ID ready. Add a device and a folder to begin syncing.</string>
+    <string name="syncthing_waiting_for_peer">Waiting for the other device</string>
+    <string name="syncthing_waiting_for_share">Waiting for this folder to be shared on the other device</string>
+    <string name="syncthing_syncing">Scanning or syncing…</string>
+    <string name="syncthing_up_to_date">Up to date</string>
+    <string name="syncthing_sync_complete">Sync complete. Both devices are up to date.</string>
+    <string name="syncthing_upload_pending">Upload pending</string>
+    <string name="syncthing_incomplete">Sync did not finish</string>
+    <string name="syncthing_check_needed">Sync check needed</string>
+    <string name="syncthing_launch_title">Save sync is incomplete</string>
+    <string name="syncthing_launch_message">Wait for Syncthing to check the other device, or play with the saves already on this device.</string>
+    <string name="syncthing_wait">Wait for sync</string>
+    <string name="syncthing_play_local">Play with local saves</string>
+    <string name="syncthing_folder_error">This folder could not sync</string>
+    <string name="syncthing_start_failed">Syncthing stopped after an error. Try starting it again.</string>
+    <string name="syncthing_data_in_use">Close the game or wait for the import or export to finish before starting sync.</string>
+    <string name="syncthing_invalid_device">Enter a valid Syncthing ID from another device.</string>
+    <string name="syncthing_device_required">Enter the other device’s ID to share folders.</string>
+    <string name="syncthing_duplicate_folders">Use a different ID for each save folder.</string>
+    <string name="syncthing_folder_path_changed">A folder ID is already tied to a different local path. Use a new ID on both devices.</string>
+</resources>

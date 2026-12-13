@@ -3,6 +3,12 @@
       xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <item
+        android:id="@+id/menu_syncthing"
+        android:title="@string/syncthing_title"
+        android:icon="@drawable/ic_refresh"
+        app:showAsAction="always"/>
+
+    <item
         android:id="@+id/menu_settings"
         android:title="@string/grid_menu_settings"
         android:icon="@drawable/ic_settings"

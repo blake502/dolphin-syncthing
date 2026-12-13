@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.dolphinemu.dolphinemu.features.syncthing.SaveDataAccess
 import org.dolphinemu.dolphinemu.utils.WiiUpdateCallback
 import org.dolphinemu.dolphinemu.utils.WiiUtils
 
@@ -64,13 +65,13 @@ class SystemUpdateViewModel : ViewModel() {
 
     private fun startOnlineUpdate(region: String) {
         canceled = false
-        val result = WiiUtils.doOnlineUpdate(region, constructCallback())
+        val result = SaveDataAccess.useLocally { WiiUtils.doOnlineUpdate(region, constructCallback()) }
         resultData.postValue(result)
     }
 
     private fun startDiscUpdate(path: String) {
         canceled = false
-        val result = WiiUtils.doDiscUpdate(path, constructCallback())
+        val result = SaveDataAccess.useLocally { WiiUtils.doDiscUpdate(path, constructCallback()) }
         resultData.postValue(result)
     }
 

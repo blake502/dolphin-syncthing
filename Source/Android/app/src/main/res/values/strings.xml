@@ -920,6 +920,7 @@ It can efficiently compress both junk data and encrypted Wii data.
     <string name="about_branch">Branch:\n%s</string>
     <string name="about_revision">Revision:\n%s</string>
     <string name="about_dolphin_description">Dolphin is a free and open-source GameCube and Wii emulator.\n\nThis software should not be used to play games you do not legally own.</string>
+    <string name="about_dolphin_syncthing_description">An unofficial Android fork of Dolphin Emulator with built-in Syncthing save sync.\n\nThis software should not be used to play games you do not legally own.</string>
     <string name="about_website">
         <a href="https://dolphin-emu.org/">Website</a>
     </string>

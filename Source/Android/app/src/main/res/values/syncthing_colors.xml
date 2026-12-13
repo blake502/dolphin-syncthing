@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="syncthing_green">#168447</color>
+    <color name="syncthing_amber">#B66B04</color>
+    <color name="syncthing_red">#D53838</color>
+</resources>

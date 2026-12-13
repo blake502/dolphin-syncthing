@@ -53,6 +53,8 @@ import org.dolphinemu.dolphinemu.features.settings.model.Settings
 import org.dolphinemu.dolphinemu.features.settings.model.StringSetting
 import org.dolphinemu.dolphinemu.features.settings.ui.MenuTag
 import org.dolphinemu.dolphinemu.features.settings.ui.SettingsActivity
+import org.dolphinemu.dolphinemu.features.netplay.NetplayManager
+import org.dolphinemu.dolphinemu.features.syncthing.SyncthingLaunchPrompt
 import org.dolphinemu.dolphinemu.features.skylanders.SkylanderConfig
 import org.dolphinemu.dolphinemu.features.skylanders.model.Skylander
 import org.dolphinemu.dolphinemu.features.skylanders.ui.SkylanderSlot
@@ -1150,8 +1152,20 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
 
         private fun performLaunchChecks(activity: FragmentActivity, fromIntent: Boolean, continueCallback: Runnable) {
             AfterDirectoryInitializationRunner().runWithLifecycle(activity) {
-                if (fromIntent) {
-                    activity.finish()
+                val launch: () -> Unit = {
+                    if (!ignoreLaunchRequests && !activity.isFinishing) {
+                        continueCallback.run()
+                        if (fromIntent) activity.finish()
+                    }
+                }
+                val checkSaves = {
+                    if (NetplayManager.activeSession?.isLaunching == true) {
+                        launch()
+                    } else {
+                        SyncthingLaunchPrompt.confirm(activity, {
+                            (activity as? AppLinkActivity)?.browse()
+                        }, launch)
+                    }
                 }
                 if (!FileBrowserHelper.isPathEmptyOrValid(StringSetting.MAIN_DEFAULT_ISO) ||
                     !FileBrowserHelper.isPathEmptyOrValid(StringSetting.MAIN_FS_PATH) ||
@@ -1165,7 +1179,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                             SettingsActivity.launch(activity, MenuTag.CONFIG_PATHS)
                         }
                         .setNeutralButton(R.string.continue_anyway) { _: DialogInterface?, _: Int ->
-                            continueCallback.run()
+                            checkSaves()
                         }
                         .show()
                 } else if (!FileBrowserHelper.isPathEmptyOrValid(StringSetting.MAIN_WII_SD_CARD_IMAGE_PATH) ||
@@ -1177,11 +1191,11 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
                             SettingsActivity.launch(activity, MenuTag.CONFIG_WII)
                         }
                         .setNeutralButton(R.string.continue_anyway) { _: DialogInterface?, _: Int ->
-                            continueCallback.run()
+                            checkSaves()
                         }
                         .show()
                 } else {
-                    continueCallback.run()
+                    checkSaves()
                 }
             }
         }
